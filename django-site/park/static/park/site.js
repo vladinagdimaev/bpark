@@ -136,7 +136,35 @@ function enableDraftRecovery(form, addArea, total) {
     const status = form.querySelector("[data-save-status]");
     const submit = form.querySelector('button[type="submit"]');
     const restore = form.querySelector("[data-restore-draft]");
-    const key = form.dataset.draftKey;
+    let key = form.dataset.draftKey;
+    let draftKey = crypto.randomUUID();
+    let revision = 0;
+    let savedRevision = 0;
+    const uploaded = new WeakMap();
+    function prepare() {
+        const payload = new FormData(form);
+        const rows = Array.from(form.querySelectorAll("[data-area-form]")).filter(row =>
+            row.querySelector('[name$="-id"]').value || !row.querySelector('[name$="-DELETE"]').checked
+        );
+        const rowId = row => Number(row.querySelector('[name$="-id"]').value) || Infinity;
+        rows.sort((left, right) => rowId(left) - rowId(right));
+        Array.from(payload.keys()).filter(name => /^areas-\d+-/.test(name)).forEach(name => payload.delete(name));
+        rows.forEach((row, index) => {
+            for (const input of row.querySelectorAll("[name]")) {
+                if (input.type === "checkbox" && !input.checked) continue;
+                const name = input.name.replace(/^areas-\d+-/, "areas-" + index + "-");
+                if (input.type === "file") {
+                    if (input.files[0] && uploaded.get(input) !== input.files[0]) payload.set(name, input.files[0]);
+                } else {
+                    payload.set(name, input.value);
+                }
+            }
+        });
+        payload.set("areas-INITIAL_FORMS", rows.filter(row => rowId(row) !== Infinity).length);
+        payload.set("areas-TOTAL_FORMS", rows.length);
+        payload.set("draft_key", draftKey);
+        return {payload, rows};
+    }
     const database = new Promise((resolve, reject) => {
         const request = indexedDB.open("bpark-drafts", 1);
         request.onupgradeneeded = () => request.result.createObjectStore("drafts");
@@ -158,9 +186,10 @@ function enableDraftRecovery(form, addArea, total) {
         );
     }
     let saving = false;
+    let queued = false;
     const saveLocally = data => storage("readwrite", store => store.put(data, key));
     function backup() {
-        if (!saving && restore.hidden) saveLocally(snapshot()).catch(() => {
+        if (restore.hidden) saveLocally(snapshot(prepare().payload)).catch(() => {
             status.textContent = "לא ניתן לשמור עותק במכשיר. השאירו את המסך פתוח עד לסיום השמירה.";
         });
     }
@@ -170,6 +199,7 @@ function enableDraftRecovery(form, addArea, total) {
         restore.addEventListener("click", () => {
             const values = new FormData();
             entries.forEach(([name, value]) => values.append(name, value));
+            draftKey = values.get("draft_key") || draftKey;
             if (values.get("areas-INITIAL_FORMS") !== form.elements["areas-INITIAL_FORMS"].value) {
                 status.textContent = "מבנה הדו״ח השתנה מאז שמירת העותק במכשיר.";
                 return;
@@ -193,21 +223,40 @@ function enableDraftRecovery(form, addArea, total) {
             }
             restore.hidden = true;
             status.textContent = "הטיוטה שוחזרה מהמכשיר.";
-            backup();
+            changed();
         });
     }).catch(() => {});
-    form.addEventListener("input", backup);
-    form.addEventListener("change", backup);
-    form.querySelector("[data-add-area]").addEventListener("click", backup);
-    form.addEventListener("submit", async event => {
+    function changed() {
+        revision += 1;
+        backup();
+    }
+    form.addEventListener("input", changed);
+    form.addEventListener("change", changed);
+    form.querySelector("[data-add-area]").addEventListener("click", () => {
+        changed();
+        save(false);
+    });
+    setInterval(() => {
+        if (document.visibilityState === "visible" && revision !== savedRevision) save(false);
+    }, 5 * 60 * 1000);
+    form.addEventListener("submit", event => {
         event.preventDefault();
-        if (saving) return;
-        const payload = new FormData(form);
+        save(true);
+    });
+
+    async function save(manual) {
+        if (saving) { queued = true; return; }
+        if (!manual && !restore.hidden) return;
+        const {payload, rows} = prepare();
+        const sentFiles = rows.map((row, index) => Array.from(row.querySelectorAll('input[type="file"]')).map(input =>
+            [input, payload.get(input.name.replace(/^areas-\d+-/, "areas-" + index + "-"))]
+        ));
+        const sentRevision = revision;
         saving = true;
         submit.disabled = true;
-        const controls = Array.from(form.elements).filter(input => !input.disabled);
-        controls.forEach(input => { input.disabled = true; });
-        status.textContent = "שומרים טיוטה… אם השרת נרדם, השמירה עשויה לקחת כדקה.";
+        const areaSelectors = rows.map(row => row.querySelector('select[name$="-area"]')).filter(input => input.value && !input.disabled);
+        areaSelectors.forEach(input => { input.disabled = true; });
+        status.textContent = manual ? "שומרים טיוטה…" : "שמירה אוטומטית…";
         try {
             try { await saveLocally(snapshot(payload)); } catch { /* Keep the open form as a fallback. */ }
             const response = await fetch(form.action || location.href, {
@@ -216,17 +265,53 @@ function enableDraftRecovery(form, addArea, total) {
             });
             const result = await response.json();
             if (!response.ok || !result.saved) {
-                status.textContent = result.error || "השמירה טרם אושרה. הטופס נשאר פתוח ואפשר לנסות שוב.";
+                status.textContent = result.error || "השמירה בשרת טרם אושרה.";
                 return;
             }
-            try { await storage("readwrite", store => store.delete(key)); } catch { /* The server confirmed the save. */ }
-            location.assign(result.url);
+            if (result.reopen) {
+                rows.forEach(row => {
+                    const area = row.querySelector('select[name$="-area"]');
+                    const id = result.areas[area.value];
+                    if (id) {
+                        row.querySelector('[name$="-id"]').value = id;
+                        area.disabled = true;
+                    }
+                });
+                form.action = result.url;
+                history.replaceState(null, "", result.url);
+                queued = true;
+                return;
+            }
+            rows.forEach((row, index) => {
+                const id = result.rows[index];
+                row.querySelector('[name$="-id"]').value = id || "";
+                row.querySelector('select[name$="-area"]').disabled = Boolean(id);
+                sentFiles[index].forEach(([input, file]) => {
+                    if (id && file && input.files[0] === file) uploaded.set(input, file);
+                });
+            });
+            savedRevision = sentRevision;
+            const previousKey = key;
+            key = key.split(":")[0] + ":" + result.pk;
+            form.action = result.url;
+            history.replaceState(null, "", result.url);
+            try {
+                await storage("readwrite", store => store.delete(previousKey));
+                if (revision !== sentRevision) await saveLocally(snapshot(prepare().payload));
+            } catch { /* The server confirmed the submitted snapshot. */ }
+            status.textContent = "הטיוטה נשמרה בשרת.";
+            if (manual && revision === sentRevision) location.assign(result.url);
         } catch {
-            status.textContent = "השמירה טרם אושרה. הטופס נשאר פתוח. המתינו שהשרת יעלה ונסו שוב.";
+            status.textContent = "השמירה בשרת טרם אושרה. אפשר להמשיך למלא ולנסות שוב.";
         } finally {
-            controls.forEach(input => { input.disabled = false; });
+            areaSelectors.forEach(input => { input.disabled = Boolean(input.closest("[data-area-form]").querySelector('[name$="-id"]').value); });
             submit.disabled = false;
             saving = false;
+            if (revision !== sentRevision) backup();
+            if (queued) {
+                queued = false;
+                save(false);
+            }
         }
-    });
+    }
 }

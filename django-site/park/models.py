@@ -22,6 +22,7 @@ class Report(models.Model):
     summary = models.TextField(blank=True, verbose_name="סיכום")
     next_visit = models.DateField(null=True, blank=True, verbose_name="הסיור הבא")
     state = models.CharField(max_length=8, choices=State, default=State.DRAFT)
+    draft_key = models.UUIDField(null=True, unique=True, editable=False)
     published_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

@@ -1,7 +1,9 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Case, Q, Value, When
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -128,11 +130,30 @@ def draft_ping(request):
     return HttpResponse(status=204, headers={"Cache-Control": "no-store"})
 
 
+def resume_draft(pk):
+    return JsonResponse({
+        "saved": True, "url": reverse("edit", args=[pk]), "reopen": True,
+        "areas": dict(Observation.objects.filter(report_id=pk).values_list("area", "pk")),
+    })
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def edit(request, pk=None):
-    report = accessible_report(request.user, pk, lock=request.method == "POST") if pk else Report(owner=request.user)
+    async_save = request.method == "POST" and request.headers.get("Accept") == "application/json"
+    draft_key = None
+    if async_save and not pk and request.POST.get("draft_key"):
+        try:
+            draft_key = UUID(request.POST["draft_key"])
+        except ValueError:
+            return JsonResponse({"error": "מזהה הטיוטה שגוי."}, status=400)
+        pk = Report.objects.filter(owner=request.user, draft_key=draft_key).values_list("pk", flat=True).first()
+        if pk:
+            return resume_draft(pk)
+    report = accessible_report(request.user, pk, lock=request.method == "POST") if pk else Report(
+        owner=request.user, draft_key=draft_key,
+    )
     editable = report.owner_id == request.user.pk and report.state == Report.State.DRAFT
     if request.method == "POST" and not editable:
         raise PermissionDenied
@@ -149,11 +170,24 @@ def edit(request, pk=None):
         report_valid = form.is_valid()
         areas_valid = area_forms.is_valid()
         if report_valid and areas_valid:
-            area_forms.instance = form.save()
-            area_forms.save()
+            try:
+                with transaction.atomic():
+                    area_forms.instance = form.save()
+                    area_forms.save()
+            except IntegrityError:
+                if not draft_key:
+                    raise
+                existing = Report.objects.filter(owner=request.user, draft_key=draft_key).first()
+                if not existing:
+                    raise
+                return resume_draft(existing.pk)
+            if async_save:
+                return JsonResponse({
+                    "saved": True, "url": reverse("edit", args=[report.pk]), "pk": report.pk,
+                    "rows": [area_form.instance.pk if area_form.cleaned_data and not
+                             area_form.cleaned_data.get("DELETE") else None for area_form in area_forms],
+                })
             messages.success(request, "הטיוטה נשמרה.")
-            if request.headers.get("Accept") == "application/json":
-                return JsonResponse({"saved": True, "url": reverse("edit", args=[report.pk])})
             return redirect("edit", pk=report.pk)
         if request.headers.get("Accept") == "application/json":
             errors = [*form.errors.values(), area_forms.non_form_errors()]

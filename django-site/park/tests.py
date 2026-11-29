@@ -67,3 +67,40 @@ class PublicationTests(TestCase):
         report.refresh_from_db()
         self.assertEqual(report.state, Report.State.PUBLIC)
         self.assertIsNotNone(report.published_at)
+
+    def test_autosave_reuses_draft_and_keeps_photo(self):
+        author = User.objects.create_user("field-reviewer")
+        self.client.force_login(author)
+        image = BytesIO()
+        Image.new("RGB", (12, 10)).save(image, "PNG")
+        data = {
+            "draft_key": "4c70bddc-6faf-4008-a2cd-76fe361fc61e",
+            "visited_on": "2026-11-10", "reviewers": [author.pk],
+            "areas-TOTAL_FORMS": "2", "areas-INITIAL_FORMS": "0",
+            "areas-0-area": "4", "areas-0-status": "active",
+            "areas-0-clear_path": "yes", "areas-0-continuous_access": "unknown",
+            "areas-1-area": "", "areas-1-status": "unknown",
+            "areas-1-clear_path": "unknown", "areas-1-continuous_access": "unknown",
+        }
+        response = self.client.post(reverse("new"), {
+            **data, "areas-0-camera": SimpleUploadedFile("capture.png", image.getvalue()),
+        }, HTTP_ACCEPT="application/json")
+        result = response.json()
+        self.assertTrue(result["saved"])
+        item_id, empty_id = result["rows"]
+        self.assertIsNone(empty_id)
+        retry = self.client.post(reverse("new"), data, HTTP_ACCEPT="application/json").json()
+        self.assertEqual(retry["areas"], {"4": item_id})
+        self.assertEqual(Report.objects.count(), 1)
+
+        data.update({
+            "summary": "עודכן בשמירה אוטומטית", "areas-INITIAL_FORMS": "1",
+            "areas-0-id": str(item_id), "areas-1-area": "5",
+        })
+        followup = self.client.post(result["url"], data, HTTP_ACCEPT="application/json").json()
+        self.assertTrue(followup["saved"])
+        report = Report.objects.get()
+        self.assertEqual(report.state, Report.State.DRAFT)
+        self.assertEqual(report.summary, data["summary"])
+        self.assertEqual(report.observations.count(), 2)
+        self.assertTrue(report.observations.get(pk=item_id).photo)
