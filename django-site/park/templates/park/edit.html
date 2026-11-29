@@ -5,7 +5,7 @@
     <h1>{% if report.pk %}דו״ח מעקב תקופתי {{ report.visited_on|date:"j בF Y" }}{% else %}דו״ח חדש{% endif %}</h1>
     <p>מצב: {{ report.get_state_display }}</p>
     {% if editable %}
-    <form method="post" enctype="multipart/form-data" data-survey>
+    <form method="post" enctype="multipart/form-data" data-survey data-ping-url="{% url 'draft_ping' %}" data-draft-key="{{ request.user.pk }}:{{ report.pk|default:'new' }}">
         {% csrf_token %}
         {{ form.non_field_errors }}
         <section class="survey-card">
@@ -43,6 +43,8 @@
             <p>{{ form.next_visit.as_field_group }}</p>
         </section>
         <button type="submit">שמירת טיוטה</button>
+        <button type="button" data-restore-draft hidden>שחזור טיוטה מהמכשיר</button>
+        <p role="status" data-save-status></p>
     </form>
     {% endif %}
     {% if report.pk %}

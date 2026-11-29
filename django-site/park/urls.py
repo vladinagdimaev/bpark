@@ -11,6 +11,7 @@ urlpatterns = [
     path("images/field/<int:pk>/", views.observation_photo, name="observation_photo"),
     path("images/plan/<int:area>/", views.municipal_photo, name="municipal_photo"),
     path("desk/", views.desk, name="desk"),
+    path("desk/ping/", views.draft_ping, name="draft_ping"),
     path("desk/new/", views.edit, name="new"),
     path("desk/<int:pk>/", views.edit, name="edit"),
     path("desk/<int:pk>/preview/", views.preview, name="preview"),

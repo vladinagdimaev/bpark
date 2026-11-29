@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import BooleanField, Case, Q, Value, When
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -122,6 +123,12 @@ def desk(request):
 
 
 @login_required
+@require_http_methods(["GET"])
+def draft_ping(request):
+    return HttpResponse(status=204, headers={"Cache-Control": "no-store"})
+
+
+@login_required
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def edit(request, pk=None):
@@ -145,7 +152,13 @@ def edit(request, pk=None):
             area_forms.instance = form.save()
             area_forms.save()
             messages.success(request, "הטיוטה נשמרה.")
+            if request.headers.get("Accept") == "application/json":
+                return JsonResponse({"saved": True, "url": reverse("edit", args=[report.pk])})
             return redirect("edit", pk=report.pk)
+        if request.headers.get("Accept") == "application/json":
+            errors = [*form.errors.values(), area_forms.non_form_errors()]
+            errors.extend(messages for fields in area_forms.errors for messages in fields.values())
+            return JsonResponse({"error": " ".join(str(message) for group in errors for message in group)}, status=400)
     previous_by_area = {}
     if editable:
         earlier = public_observations().filter(report__visited_on__lte=report.visited_on)
