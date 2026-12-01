@@ -14,6 +14,7 @@ urlpatterns = [
     path("desk/ping/", views.draft_ping, name="draft_ping"),
     path("desk/new/", views.edit, name="new"),
     path("desk/<int:pk>/", views.edit, name="edit"),
+    path("desk/<int:pk>/delete/", views.delete_report, name="delete_report"),
     path("desk/<int:pk>/preview/", views.preview, name="preview"),
     path("desk/<int:pk>/area/new/", views.observation_edit, name="new_area"),
     path("desk/<int:pk>/area/<int:area>/", views.observation_edit, name="edit_area"),

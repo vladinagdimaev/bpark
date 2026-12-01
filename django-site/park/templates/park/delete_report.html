@@ -1,0 +1,12 @@
+{% extends 'park/base.html' %}
+{% block content %}
+<h1>מחיקת דו״ח</h1>
+<p>דו״ח סיור מ־{{ report.visited_on|date:"j בF Y" }} · {% firstof report.owner.get_full_name report.owner.username %} · {{ report.get_state_display }}</p>
+<p>המחיקה לצמיתות וכוללת את הדיווחים והתמונות שנשמרו בדו״ח.</p>
+{% if report.state == "public" %}<p>הדו״ח יוסר גם מהאתר הציבורי.</p>{% endif %}
+<form method="post" class="actions">
+    {% csrf_token %}
+    <button type="submit">אישור מחיקה לצמיתות</button>
+    <a href="{% url 'edit' report.pk %}">ביטול</a>
+</form>
+{% endblock %}

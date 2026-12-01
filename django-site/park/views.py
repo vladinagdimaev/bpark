@@ -120,6 +120,7 @@ def municipal_photo(request, area):
 def desk(request):
     return render(request, "park/desk.html", {
         "mine": Report.objects.filter(owner=request.user),
+        "other_reports": Report.objects.exclude(owner=request.user).select_related("owner") if request.user.is_superuser else [],
         "queue": Report.objects.filter(state=Report.State.REVIEW).exclude(owner=request.user) if coordinator(request.user) else [],
     })
 
@@ -242,3 +243,20 @@ def transition(request, pk, action):
         raise PermissionDenied
     report.save(update_fields=["state", "published_at"])
     return redirect("edit", pk=pk)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def delete_report(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    reports = Report.objects.select_related("owner")
+    if request.method == "POST":
+        reports = reports.select_for_update()
+    report = get_object_or_404(reports, pk=pk)
+    if request.method == "POST":
+        report.delete()
+        messages.success(request, "הדו״ח נמחק.")
+        return redirect("desk")
+    return render(request, "park/delete_report.html", {"report": report})

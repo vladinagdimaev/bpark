@@ -104,3 +104,25 @@ class PublicationTests(TestCase):
         self.assertEqual(report.summary, data["summary"])
         self.assertEqual(report.observations.count(), 2)
         self.assertTrue(report.observations.get(pk=item_id).photo)
+
+    def test_only_superuser_can_delete_after_confirmation(self):
+        author = User.objects.create_user("report-author")
+        author.user_permissions.add(Permission.objects.get(codename="publish_report"))
+        admin = User.objects.create_superuser("report-admin")
+        report = Report.objects.create(owner=author, state=Report.State.PUBLIC)
+        observation = report.observations.create(area=1, photo=b"test photo")
+        delete_url = reverse("delete_report", args=[report.pk])
+        edit_url = reverse("edit", args=[report.pk])
+
+        self.client.force_login(author)
+        self.assertNotContains(self.client.get(edit_url), "מחיקת דו״ח")
+        self.assertEqual(self.client.post(delete_url).status_code, 403)
+
+        self.client.force_login(admin)
+        self.assertContains(self.client.get(reverse("desk")), edit_url)
+        self.assertContains(self.client.get(edit_url), delete_url)
+        self.assertContains(self.client.get(delete_url), "אישור מחיקה לצמיתות")
+        self.assertTrue(Report.objects.filter(pk=report.pk).exists())
+        self.assertRedirects(self.client.post(delete_url), reverse("desk"))
+        self.assertEqual(self.client.get(reverse("report", args=[report.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("observation_photo", args=[observation.pk])).status_code, 404)

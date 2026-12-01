@@ -51,6 +51,7 @@
     <section class="actions" aria-label="פעולות דו״ח">
         <a class="button" href="{% url 'preview' report.pk %}">תצוגת קריאה</a>
         {% if editable %}<form method="post" action="{% url 'transition' report.pk 'submit' %}">{% csrf_token %}<button>שליחה לאישור</button></form>{% endif %}
+        {% if request.user.is_superuser %}<a href="{% url 'delete_report' report.pk %}">מחיקת דו״ח</a>{% endif %}
         {% if can_publish %}
         <form method="post" action="{% url 'transition' report.pk 'publish' %}">{% csrf_token %}<button>פרסום דו״ח</button></form>
         {% endif %}

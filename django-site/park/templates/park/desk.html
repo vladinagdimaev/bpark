@@ -5,4 +5,12 @@
 <ul>{% for report in mine %}<li><a href="{% url 'edit' report.pk %}">{{ report.visited_on|date:"j בF Y" }}</a> · {{ report.get_state_display }}</li>{% empty %}<li>עדיין אין דו״חות.</li>{% endfor %}</ul></section>
 {% if perms.park.publish_report %}<section><h2>ממתינים לאישור</h2><ul>
 {% for report in queue %}<li><a href="{% url 'edit' report.pk %}">{{ report.visited_on|date:"j בF Y" }}</a></li>{% empty %}<li>אין דו״חות ממתינים.</li>{% endfor %}
-</ul></section>{% endif %}{% endblock %}
+</ul></section>{% endif %}
+{% if request.user.is_superuser %}
+<section><h2>דו״חות של משתמשים אחרים</h2><ul>
+{% for report in other_reports %}
+<li><a href="{% url 'edit' report.pk %}">{{ report.visited_on|date:"j בF Y" }}</a> · {% firstof report.owner.get_full_name report.owner.username %} · {{ report.get_state_display }}</li>
+{% empty %}<li>אין דו״חות נוספים.</li>{% endfor %}
+</ul></section>
+{% endif %}
+{% endblock %}
