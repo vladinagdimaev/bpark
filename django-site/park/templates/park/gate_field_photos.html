@@ -1,0 +1,20 @@
+<div class="survey-photos">
+    <strong>תמונות מהשטח</strong>
+    <div>{{ gate_form.camera.as_field_group }}</div>
+    <div>{{ gate_form.upload.as_field_group }}</div>
+    {{ gate_form.remove_photos.errors }}
+    <ul class="gate-photo-list" data-saved-gate-photos="{{ gate_form.remove_photos.html_name }}">
+        {% for choice in gate_form.remove_photos %}
+        <li>
+            <a href="{% url 'gate_field_photo' choice.data.value %}" target="_blank" rel="noopener">צילום שטח {{ forloop.counter }}</a>
+            {{ choice }}
+        </li>
+        {% endfor %}
+    </ul>
+    <template data-gate-photo-option>
+        <li>
+            <a target="_blank" rel="noopener"></a>
+            <label><input type="checkbox"> <span></span></label>
+        </li>
+    </template>
+</div>

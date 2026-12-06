@@ -13,27 +13,41 @@
 </section>
 
 <section id="latest">
-    <h2>הדו״ח האחרון</h2>
-    <div class="card">
-        {% if latest %}
-        <h3><a href="{% url 'report' latest.pk %}">דו״ח מעקב תקופתי {{ latest.visited_on|date:"j בF Y" }}</a></h3>
-        {% if latest.summary %}<p>{{ latest.summary|truncatewords:45 }}</p>{% endif %}
-        {% else %}
-        <h3>הדו״ח הראשון בדרך</h3>
-        <p>כאן נפרסם את הממצאים מהסיור ואת ההשוואה לתוכניות העירייה.</p>
-        {% endif %}
+    <h2>הדו״חות האחרונים</h2>
+    <div class="grid">
+        <div class="card">
+            <h3>{% if latest %}<a href="{% url 'report' latest.pk %}">דו״ח מעקב תקופתי</a>{% else %}דו״ח מעקב תקופתי{% endif %}</h3>
+            {% if latest %}
+            <p><time datetime="{{ latest.visited_on|date:'Y-m-d' }}">{{ latest.visited_on|date:"j בF Y" }}</time></p>
+            {% if latest.summary %}<p>{{ latest.summary|truncatewords:45 }}</p>{% endif %}
+            {% else %}<p>טרם פורסם דו״ח על אזורי הגן.</p>{% endif %}
+        </div>
+        <div class="card">
+            <h3>{% if latest_gates %}<a href="{% url 'report' latest_gates.pk %}">דו״ח נגישות שערי הכניסה</a>{% else %}דו״ח נגישות שערי הכניסה{% endif %}</h3>
+            {% if latest_gates %}
+            <p><time datetime="{{ latest_gates.visited_on|date:'Y-m-d' }}">{{ latest_gates.visited_on|date:"j בF Y" }}</time></p>
+            {% if latest_gates.summary %}<p>{{ latest_gates.summary|truncatewords:45 }}</p>{% endif %}
+            {% else %}<p>טרם פורסם דו״ח נגישות שערים.</p>{% endif %}
+        </div>
     </div>
 </section>
 
 <section id="areas">
-    <h2>11 אזורים בגן</h2>
-    <p>בחרו אזור כדי לקרוא את העדכון האחרון שפורסם עליו.</p>
+    <h2>אזורי הגן ושערי הכניסה</h2>
+    <p>בחרו אזור או את שערי הכניסה כדי לקרוא את הדיווח האחרון שפורסם.</p>
     <ul class="grid">
         {% for area, name, report_id in areas %}
-        <li class="card">
-            <h3>{% if report_id %}<a href="{% url 'report' report_id %}#area-{{ area }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</h3>
-        </li>
+        {% if report_id %}
+        <li><a class="card" href="{% url 'report' report_id %}?area={{ area }}#area-{{ area }}"><h3>{{ name }}</h3></a></li>
+        {% else %}
+        <li class="card"><h3>{{ name }}</h3><p class="card-status">טרם פורסם דיווח.</p></li>
+        {% endif %}
         {% endfor %}
+        {% if latest_gates %}
+        <li><a class="card" href="{% url 'report' latest_gates.pk %}"><h3>שערי הכניסה</h3></a></li>
+        {% else %}
+        <li class="card"><h3>שערי הכניסה</h3><p class="card-status">טרם פורסם דיווח.</p></li>
+        {% endif %}
     </ul>
 </section>
 
@@ -42,7 +56,7 @@
     {% if reports %}
     <ul class="archive">
         {% for report in reports %}
-        <li><a href="{% url 'report' report.pk %}">דו״ח מעקב תקופתי {{ report.visited_on|date:"j בF Y" }}</a></li>
+        <li><a href="{% url 'report' report.pk %}">{{ report.get_report_type_display }} {{ report.visited_on|date:"j בF Y" }}</a></li>
         {% endfor %}
     </ul>
     {% else %}<p>כאן יופיעו הדו״חות לאחר פרסומם, לפי תאריך הסיור.</p>{% endif %}

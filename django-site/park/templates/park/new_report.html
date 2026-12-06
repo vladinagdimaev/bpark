@@ -1,0 +1,10 @@
+{% extends 'park/base.html' %}
+{% block content %}
+<a href="{% url 'desk' %}">חזרה לדו״חות</a>
+<h1>דו״ח חדש</h1>
+<p>בחרו סוג דו״ח.</p>
+<ul class="grid">
+    <li><a class="card" href="{% url 'new_areas' %}">דו״ח מעקב תקופתי</a></li>
+    <li><a class="card" href="{% url 'new_gates' %}">דו״ח נגישות שערי הכניסה</a></li>
+</ul>
+{% endblock %}

@@ -34,7 +34,7 @@ class PublicationTests(TestCase):
         photo_url = reverse("observation_photo", args=[item.pk])
         public_url = reverse("report", args=[report.pk])
         self.assertEqual(self.client.get(photo_url).status_code, 200)
-        self.assertContains(self.client.get(reverse("preview", args=[report.pk])), photo_url)
+        self.assertContains(self.client.get(reverse("preview", args=[report.pk]), {"area": 4}), photo_url)
         self.assertEqual(self.client.post(reverse("transition", args=[report.pk, "submit"])).status_code, 302)
         self.assertEqual(self.client.post(reverse("transition", args=[report.pk, "publish"])).status_code, 403)
         self.client.logout()
@@ -46,13 +46,13 @@ class PublicationTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(photo_url).status_code, 200)
         self.assertContains(self.client.get(public_url), "מצללת מטפסים")
-        self.assertContains(self.client.get(reverse("home")), f"{public_url}#area-4")
+        self.assertContains(self.client.get(reverse("home")), f"{public_url}?area=4#area-4")
 
         newest = Report.objects.create(owner=author, visited_on=date(2026, 11, 20), state=Report.State.PUBLIC)
         home = self.client.get(reverse("home"))
         self.assertEqual(home.context["latest"], newest)
-        self.assertContains(home, f"{public_url}#area-4")
-        self.assertContains(self.client.get(reverse("report", args=[newest.pk])), "מוצג דיווח מסיור קודם")
+        self.assertContains(home, f"{public_url}?area=4#area-4")
+        self.assertContains(self.client.get(reverse("report", args=[newest.pk]), {"area": 4}), "מוצג דיווח מסיור קודם")
 
     def test_superuser_can_publish_own_submitted_report(self):
         author = User.objects.create_superuser("admin")

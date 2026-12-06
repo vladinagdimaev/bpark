@@ -1,0 +1,19 @@
+<p><strong>סוקרים:</strong> {% for person in report.reviewers.all %}{% firstof person.get_full_name person.username %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% if report.summary %}<div>{{ report.summary|linebreaks }}</div>{% endif %}
+<section>
+    <h2>פרטי הסיור</h2>
+    {% if report.is_gate_report %}
+    <p>הסקירה עוסקת בפתחי הכניסה לגן ובדרכי הגישה אליהם מהמרחב הציבורי. הממצאים משקפים תצפית בשטח. לקביעת עמידה בתקני נגישות נדרשת בדיקה מקצועית.</p>
+    {% elif overview %}
+    <figure class="overview"><img src="{% url 'municipal_photo' 0 %}" alt="הדמיה כללית של הגן"><figcaption>{{ overview.caption }}</figcaption></figure>
+    {% endif %}
+    <div data-report-tabs>
+        <nav class="tabs" aria-label="{% if report.is_gate_report %}שערי הכניסה{% else %}אזורי הגן{% endif %}">
+            {% for number, name in tabs %}
+            <a href="?{{ scope }}={{ number }}#{{ scope }}-{{ number }}"{% if number == selected %} aria-current="true"{% endif %}>{{ name }}</a>
+            {% endfor %}
+        </nav>
+        {% include 'park/report_panel.html' %}
+    </div>
+</section>
+{% if report.next_visit %}<p>הסיור הבא מתוכנן ל־{{ report.next_visit|date:"j בF Y" }}.</p>{% endif %}

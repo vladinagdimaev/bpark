@@ -1,0 +1,11 @@
+{% for component in gate_form.components %}
+<fieldset class="survey-access gate-component" data-gate-component>
+    <legend>{{ component.label }}</legend>
+    <p>{{ component.instructions }}</p>
+    <div class="survey-meta">
+        <div data-presence>{{ component.presence.as_field_group }}</div>
+        <div data-feature>{{ component.feature.as_field_group }}</div>
+    </div>
+    <div>{{ component.description.as_field_group }}</div>
+</fieldset>
+{% endfor %}

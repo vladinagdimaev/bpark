@@ -1,0 +1,59 @@
+<article class="panel" id="{{ scope }}-{{ selected }}" data-report-panel aria-labelledby="{{ scope }}-{{ selected }}-heading">
+    <h3 id="{{ scope }}-{{ selected }}-heading" tabindex="-1">{{ selected_name }}</h3>
+    {% if report.is_gate_report and gate.has_image %}
+    <figure class="gate-identification"><img src="{% url 'gate_photo' selected %}" alt="{{ gate.image_alt|default:selected_name }}"></figure>
+    {% endif %}
+    {% if item %}
+        {% if not has_current %}<p>{% if report.is_gate_report %}השער{% else %}האזור{% endif %} לא תועד בסיור זה. מוצג דיווח מסיור קודם.</p>{% endif %}
+        {% if dates|length > 1 %}
+        <form method="get" action="{{ request.path }}#{{ scope }}-{{ selected }}" data-history>
+            <input type="hidden" name="{{ scope }}" value="{{ selected }}">
+            <label for="history-date">היסטוריית דיווחים</label>
+            <select id="history-date" name="history">
+                {% for entry in dates %}
+                <option value="{{ entry.pk }}"{% if entry.pk == item.pk %} selected{% endif %}>{{ entry.report__visited_on|date:"j בF Y" }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit">הצגת דיווח</button>
+        </form>
+        {% endif %}
+        <p><time datetime="{{ item.report.visited_on|date:'Y-m-d' }}">{{ item.report.visited_on|date:"j בF Y" }}</time></p>
+        {% if report.is_gate_report %}
+            <h4>ממצאי הסקירה</h4>
+            <div class="grid gate-findings">
+                {% for component in item.components %}
+                <div class="card">
+                    <h5>{{ component.label }}</h5>
+                    <dl>
+                        <dt>קיום</dt><dd>{{ component.presence|default:"לא נבדק" }}</dd>
+                        {% if component.has_feature %}<dt>{{ component.feature_label }}</dt><dd>{{ component.feature|default:"לא נבדק" }}</dd>{% endif %}
+                    </dl>
+                    {% if component.description %}<p>{{ component.description }}</p>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% if photos %}
+            <h4>תמונות מהשטח</h4>
+            <div class="comparison">
+                {% for photo in photos %}
+                <figure><img loading="lazy" src="{% url 'gate_field_photo' photo %}" alt="צילום שטח {{ forloop.counter }} · {{ selected_name }}"></figure>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% else %}
+            <p><strong>סטטוס:</strong> {{ item.get_status_display }}</p>
+            {% if item.details %}{{ item.details|linebreaks }}{% endif %}
+            {% if item.follow_up %}<h4>נקודות למעקב</h4>{{ item.follow_up|linebreaks }}{% endif %}
+            <div class="comparison">
+                <figure><h4>תכנון העירייה</h4>{% if plan %}<img loading="lazy" src="{% url 'municipal_photo' selected %}" alt="תכנון העירייה לאזור {{ selected_name }}"><figcaption>{{ plan.caption }}</figcaption>{% else %}<p>תוכנית העירייה טרם צורפה.</p>{% endif %}</figure>
+                <figure><h4>המצב בשטח</h4>{% if item.has_photo %}<img loading="lazy" src="{% url 'observation_photo' item.pk %}" alt="{{ item.caption|default:selected_name }}"><figcaption>{{ item.caption }}</figcaption>{% else %}<p>לא צורפה תמונה מהשטח.</p>{% endif %}</figure>
+            </div>
+            <h4>נגישות</h4><p>מעבר פנוי: {{ item.get_clear_path_display }}</p><p>גישה רציפה: {{ item.get_continuous_access_display }}</p>
+        {% endif %}
+    {% elif report.is_gate_report %}
+        <p>עדיין אין דיווח על השער.</p>
+    {% else %}
+        <p>עדיין אין דיווח על האזור.</p>
+        {% if plan %}<img loading="lazy" class="preview" src="{% url 'municipal_photo' selected %}" alt="תכנון העירייה לאזור {{ selected_name }}">{% endif %}
+    {% endif %}
+</article>

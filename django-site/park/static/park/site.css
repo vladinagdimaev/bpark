@@ -37,3 +37,17 @@ textarea{display:block;width:100%;min-height:5rem}.errorlist{color:#8a2924}.skip
 .survey-photos>div{margin-block:.5rem}
 .survey-area details{background:var(--wash);padding:.65rem}
 .survey-area summary{cursor:pointer;font-weight:600}
+
+#areas .card{height:100%}
+a.card:hover{background:var(--wash)}
+.card-status{margin-block:0;color:var(--green)}
+.gate-identification{margin-block:0 1rem}
+.gate-findings h5{font-size:1rem;margin:0}
+.gate-findings dl{margin-block:.5rem}
+.gate-findings dt{font-weight:600}
+.gate-findings dd{margin:0 0 .35rem}
+.gate-component{margin-block:.75rem}
+.gate-component p{margin-block:0 .65rem}
+.gate-component select{min-width:8rem}
+.gate-photo-list{list-style:none;padding:0;margin:0}
+.gate-photo-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-block:.5rem}
