@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "גן בנימין · מעקב תושבים",
+  "short_name": "גן בנימין",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#15372d",
+  "background_color": "#f8f9f4",
+  "icons": [
+    {"src": "bpark-icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "bpark-icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
