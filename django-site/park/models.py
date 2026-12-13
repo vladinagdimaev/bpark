@@ -35,6 +35,7 @@ class Report(models.Model):
     class State(models.TextChoices):
         DRAFT = "draft", "טיוטה"
         REVIEW = "review", "ממתין לאישור"
+        APPROVED = "approved", "אושר"
         PUBLIC = "public", "פורסם"
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -49,7 +50,7 @@ class Report(models.Model):
 
     class Meta:
         ordering = ["-visited_on", "-pk"]
-        permissions = [("publish_report", "Can review and publish another user's report")]
+        permissions = [("publish_report", "Can approve, edit and publish reports")]
 
     def __str__(self):
         return str(self.visited_on)
@@ -79,7 +80,7 @@ class Observation(models.Model):
     clear_path = models.CharField(max_length=7, choices=Answer, default=Answer.UNKNOWN, verbose_name="מעבר פנוי")
     continuous_access = models.CharField(max_length=7, choices=Answer, default=Answer.UNKNOWN, verbose_name="גישה רציפה")
     photo = models.BinaryField(blank=True, default=bytes)
-    caption = models.CharField(max_length=240, blank=True, verbose_name="תיאור התמונה")
+    caption = models.TextField(blank=True, verbose_name="תיאור התמונה")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["report", "area"], name="one_observation_per_area")]
@@ -88,13 +89,13 @@ class Observation(models.Model):
 class MunicipalImage(models.Model):
     area = models.PositiveSmallIntegerField(unique=True, choices=[(0, "הדמיה כללית"), *AREA_CHOICES])
     image = models.BinaryField()
-    caption = models.CharField(max_length=240, blank=True)
+    caption = models.TextField(blank=True)
 
 
 class Gate(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, choices=GATE_CHOICES, verbose_name="שער")
     image = models.BinaryField(blank=True, default=bytes)
-    image_alt = models.CharField(max_length=240, blank=True, verbose_name="תיאור חלופי לתמונת הזיהוי")
+    image_alt = models.TextField(blank=True, verbose_name="תיאור חלופי לתמונת הזיהוי")
 
     class Meta:
         ordering = ["pk"]
@@ -122,16 +123,16 @@ class GateObservation(models.Model):
     gate = models.ForeignKey(Gate, on_delete=models.PROTECT, verbose_name="שער")
     sidewalk_presence = models.CharField(max_length=3, choices=Presence, blank=True)
     sidewalk_feature = models.CharField(max_length=12, choices=Access, blank=True)
-    sidewalk_description = models.CharField(max_length=240, blank=True)
+    sidewalk_description = models.TextField(blank=True)
     stairs_presence = models.CharField(max_length=3, choices=Presence, blank=True)
     stairs_feature = models.CharField(max_length=12, choices=Access, blank=True)
-    stairs_description = models.CharField(max_length=240, blank=True)
+    stairs_description = models.TextField(blank=True)
     bollards_presence = models.CharField(max_length=3, choices=Presence, blank=True)
     bollards_feature = models.CharField(max_length=12, choices=Access, blank=True)
-    bollards_description = models.CharField(max_length=240, blank=True)
+    bollards_description = models.TextField(blank=True)
     bins_presence = models.CharField(max_length=3, choices=Presence, blank=True)
     bins_feature = models.CharField(max_length=12, choices=BinType, blank=True)
-    bins_description = models.CharField(max_length=240, blank=True)
+    bins_description = models.TextField(blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["report", "gate"], name="one_observation_per_gate")]

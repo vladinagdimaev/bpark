@@ -15,7 +15,7 @@ class PublicationTests(TestCase):
         author = User.objects.create_user("vladi")
         reviewer = User.objects.create_user("ariel")
         permission = Permission.objects.get(codename="publish_report")
-        author.user_permissions.add(permission)
+        # A volunteer still needs coordinator approval.
         reviewer.user_permissions.add(permission)
         self.client.force_login(author)
         image = BytesIO()
@@ -105,9 +105,8 @@ class PublicationTests(TestCase):
         self.assertEqual(report.observations.count(), 2)
         self.assertTrue(report.observations.get(pk=item_id).photo)
 
-    def test_only_superuser_can_delete_after_confirmation(self):
+    def test_volunteer_cannot_delete_and_admin_can_confirm(self):
         author = User.objects.create_user("report-author")
-        author.user_permissions.add(Permission.objects.get(codename="publish_report"))
         admin = User.objects.create_superuser("report-admin")
         report = Report.objects.create(owner=author, state=Report.State.PUBLIC)
         observation = report.observations.create(area=1, photo=b"test photo")

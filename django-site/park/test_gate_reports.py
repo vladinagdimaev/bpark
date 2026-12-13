@@ -42,8 +42,8 @@ class GateReportTests(TestCase):
     def test_partial_report_autosaves_and_uses_existing_publication_roles(self):
         self.client.force_login(self.author)
         choose = self.client.get(reverse("new"))
-        self.assertContains(choose, reverse("new_areas"))
-        self.assertContains(choose, reverse("new_gates"))
+        self.assertContains(choose, "הוספת אזור")
+        self.assertContains(choose, "הוספת שער")
         start = reverse("new_gates")
         self.assertContains(self.client.get(start), "הוספת שער")
 
@@ -71,11 +71,11 @@ class GateReportTests(TestCase):
         self.assertRedirects(self.client.post(result["url"], data), result["url"])
         row.refresh_from_db()
         self.assertEqual(row.bollards_presence, "yes")
-        self.assertEqual(self.client.get(reverse("new_area", args=[report.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("new_area", args=[report.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("report", args=[report.pk])).status_code, 404)
         self.client.post(reverse("transition", args=[report.pk, "submit"]))
         publish = reverse("transition", args=[report.pk, "publish"])
-        self.assertEqual(self.client.post(publish).status_code, 403)
+        self.assertContains(self.client.get(result["url"]), "פרסום דו״ח")
         self.client.force_login(self.coordinator)
         review = self.client.get(result["url"], {"gate": 2})
         self.assertContains(review, "גישה ממפלס הרחוב")
@@ -158,16 +158,17 @@ class GateReportTests(TestCase):
         newest = self.make_report(2, Report.Type.AREAS)
         newest.observations.create(area=1, details="ממצא עדכני")
         gates = self.make_report(3)
+        gates.gate_observations.create(gate_id=2, stairs_presence="yes")
         self.make_report(4, state=Report.State.REVIEW)
         draft = self.make_report(5, Report.Type.AREAS, Report.State.DRAFT)
         draft.observations.create(area=2)
         response = self.client.get(home)
-        self.assertEqual(response.context["latest"], newest)
-        self.assertEqual(response.context["latest_gates"], gates)
+        self.assertEqual(response.context["latest"], gates)
+        self.assertEqual(response.context["latest_gate"].report, gates)
         self.assertContains(response, "אזורי הגן ושערי הכניסה")
         self.assertContains(response, gates.get_report_type_display())
         self.assertNotContains(response, reverse("report", args=[draft.pk]))
-        self.assertContains(response, f'class="card" href="{reverse("report", args=[gates.pk])}"')
+        self.assertContains(response, f'class="card" href="{reverse("report", args=[gates.pk])}?gate=2#gate-2"')
         for number, name in AREA_CHOICES:
             report = newest if number == 1 else first
             url = reverse("report", args=[report.pk])
@@ -213,11 +214,65 @@ class GateReportTests(TestCase):
         self.assertContains(self.client.get(new_gate), "שמירת שער")
         edit = reverse("edit", args=[report.pk])
         self.assertRedirects(self.client.post(new_gate, {"gate": 1}), edit)
-        self.assertContains(self.client.post(submit, follow=True), "הוסיפו דיווח על שער")
+        self.assertContains(self.client.post(submit, follow=True), "הוסיפו דיווח על אזור, שער")
         report.refresh_from_db()
         self.assertEqual(report.state, Report.State.DRAFT)
+        self.client.force_login(self.coordinator)
         self.assertEqual(self.client.post(reverse("delete_report", args=[report.pk])).status_code, 403)
         self.client.force_login(self.admin)
         self.assertRedirects(self.client.post(reverse("delete_report", args=[report.pk])), reverse("desk"))
         self.assertFalse(Report.objects.filter(pk=report.pk).exists())
         self.assertEqual(Gate.objects.count(), 4)
+
+    def test_unified_survey_self_approval_and_live_edit(self):
+        self.client.force_login(self.author)
+        long_text = "תיאור מפורט " * 100
+        data = {
+            "visited_on": "2026-12-05", "reviewers": [self.author.pk],
+            "areas-TOTAL_FORMS": 1, "areas-INITIAL_FORMS": 0,
+            "areas-0-area": 2, "areas-0-status": "active", "areas-0-clear_path": "yes",
+            "areas-0-continuous_access": "unknown", "areas-0-caption": long_text,
+            "areas-0-details": "אזור בסיור משולב", "areas-0-camera": photo("red"),
+            "gates-TOTAL_FORMS": 1, "gates-INITIAL_FORMS": 0,
+            "gates-0-gate": 2, "gates-0-stairs_description": long_text, "gates-0-camera": photo("blue"),
+        }
+        result = self.client.post(reverse("new"), data, HTTP_ACCEPT="application/json").json()
+        report = Report.objects.get()
+        self.assertEqual(result["rows"], [report.observations.get().pk, report.gate_observations.get().pk])
+        self.assertEqual(report.observations.get().caption, long_text.strip())
+        self.assertEqual(len(result["photos"][1]), 1)
+        for index, prefix in enumerate(["areas", "gates"]):
+            data.pop(prefix + "-0-camera")
+            data[prefix + "-INITIAL_FORMS"] = 1
+            data[prefix + "-0-id"] = result["rows"][index]
+        for action in ["submit", "approve", "publish"]:
+            self.assertRedirects(self.client.post(reverse("transition", args=[report.pk, action])), result["url"])
+            if action == "approve":
+                self.assertRedirects(self.client.post(result["url"], data), result["url"])
+                report.refresh_from_db()
+                self.assertEqual(report.state, Report.State.APPROVED)
+                self.assertEqual(self.client.get(reverse("report", args=[report.pk])).status_code, 404)
+        report.refresh_from_db()
+        published_at = report.published_at
+        self.client.force_login(self.coordinator)
+        data["summary"] = "עדכון לאחר פרסום"
+        self.assertRedirects(self.client.post(result["url"], data), result["url"])
+        report.refresh_from_db()
+        self.assertEqual(report.state, Report.State.PUBLIC)
+        self.assertEqual(report.published_at, published_at)
+        self.client.logout()
+        url = reverse("report", args=[report.pk])
+        self.assertContains(self.client.get(url, {"area": 2}), "אזור בסיור משולב")
+        page = self.client.get(url, {"gate": 2})
+        self.assertContains(page, long_text.strip())
+        self.assertContains(page, "עדכון לאחר פרסום")
+        self.client.force_login(self.author)
+        self.assertRedirects(self.client.post(reverse("delete_report", args=[report.pk])), reverse("desk"))
+
+    def test_volunteer_cannot_edit_own_approved_or_published_report(self):
+        volunteer = User.objects.create_user("regular")
+        self.client.force_login(volunteer)
+        for state in [Report.State.APPROVED, Report.State.PUBLIC]:
+            report = Report.objects.create(owner=volunteer, state=state)
+            for route in ["edit", "new_area", "new_gate", "delete_report"]:
+                self.assertEqual(self.client.post(reverse(route, args=[report.pk])).status_code, 403)
