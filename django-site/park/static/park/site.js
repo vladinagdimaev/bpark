@@ -137,11 +137,25 @@ function bindPhotoPreview(container) {
 
 const survey = document.querySelector("[data-survey]");
 if (survey) {
-    const list = survey.querySelector("[data-area-list]");
-    const template = survey.querySelector("[data-empty-area]");
-    const total = survey.elements["areas-TOTAL_FORMS"];
-    const add = survey.querySelector("[data-add-area]");
-    const previous = new Map(Array.from(survey.querySelectorAll("[data-previous]"), item => [
+    const groups = Array.from(survey.querySelectorAll("[data-prefix]"), bindSection);
+    if (survey.dataset.state === "draft") enableDraftRecovery(survey, groups);
+    setInterval(() => {
+        if (document.visibilityState === "visible") {
+            fetch(survey.dataset.pingUrl, {cache: "no-store"}).catch(() => {});
+        }
+    }, 5 * 60 * 1000);
+} else {
+    bindPhotoPreview(document);
+    bindGateComponents(document);
+}
+
+function bindSection(section) {
+    const prefix = section.dataset.prefix;
+    const list = section.querySelector("[data-area-list]");
+    const template = section.querySelector("[data-empty-area]");
+    const total = survey.elements[prefix + "-TOTAL_FORMS"];
+    const add = section.querySelector("[data-add-area]");
+    const previous = new Map(Array.from(section.querySelectorAll("[data-previous]"), item => [
         item.dataset.previous, item.content,
     ]));
     const fields = () => Array.from(list.querySelectorAll("[data-area-form]"));
@@ -156,7 +170,7 @@ if (survey) {
                 option.disabled = Boolean(option.value && option.value !== select.value && used.has(option.value));
             });
         });
-        add.disabled = active.length >= Number(survey.elements["areas-MAX_NUM_FORMS"].value);
+        add.disabled = active.length >= Number(survey.elements[prefix + "-MAX_NUM_FORMS"].value);
     };
     const bindArea = row => {
         bindPhotoPreview(row);
@@ -165,7 +179,7 @@ if (survey) {
         const title = row.querySelector("[data-area-title]");
         const history = row.querySelector("[data-previous-report]");
         const update = () => {
-            title.textContent = select.value ? select.selectedOptions[0].textContent : survey.dataset.newLocationLabel;
+            title.textContent = select.value ? select.selectedOptions[0].textContent : section.dataset.newLocationLabel;
             const content = previous.get(select.value);
             history.replaceChildren(...(content ? [content.cloneNode(true)] : []));
             updateOptions();
@@ -186,18 +200,10 @@ if (survey) {
         return row;
     }
     add.addEventListener("click", () => selectArea(addArea()).focus());
-    enableDraftRecovery(survey, addArea, total);
-    setInterval(() => {
-        if (document.visibilityState === "visible") {
-            fetch(survey.dataset.pingUrl, {cache: "no-store"}).catch(() => {});
-        }
-    }, 5 * 60 * 1000);
-} else {
-    bindPhotoPreview(document);
-    bindGateComponents(document);
+    return {section, prefix, total, addArea, fields, add};
 }
 
-function enableDraftRecovery(form, addArea, total) {
+function enableDraftRecovery(form, groups) {
     const status = form.querySelector("[data-save-status]");
     const submit = form.querySelector('button[type="submit"]');
     const restore = form.querySelector("[data-restore-draft]");
@@ -206,35 +212,41 @@ function enableDraftRecovery(form, addArea, total) {
     let revision = 0;
     let savedRevision = 0;
     const uploaded = new WeakSet();
-    const formIndex = /^areas-\d+-/;
-    const indexedName = (input, index) => input.name.replace(formIndex, "areas-" + index + "-");
+    const formIndex = /^(areas|gates|zones)-\d+-/;
     function prepare() {
         const payload = new FormData(form);
-        const rows = Array.from(form.querySelectorAll("[data-area-form]")).filter(row =>
-            row.querySelector('[name$="-id"]').value || !row.querySelector('[name$="-DELETE"]').checked
-        );
-        const rowId = row => Number(row.querySelector('[name$="-id"]').value) || Infinity;
-        rows.sort((left, right) => rowId(left) - rowId(right));
+        const rows = [];
+        const sentFiles = [];
         Array.from(payload.keys()).filter(name => formIndex.test(name)).forEach(name => payload.delete(name));
-        rows.forEach((row, index) => {
-            for (const input of row.querySelectorAll("[name]")) {
-                if (input.type === "checkbox" && !input.checked) continue;
-                const name = indexedName(input, index);
-                if (input.type === "file") {
-                    for (const file of input.files) {
-                        if (!uploaded.has(file)) payload.append(name, file);
+        for (const {fields, prefix} of groups) {
+            const groupRows = fields().filter(row =>
+                row.querySelector('[name$="-id"]').value || !row.querySelector('[name$="-DELETE"]').checked
+            );
+            const rowId = row => Number(row.querySelector('[name$="-id"]').value) || Infinity;
+            groupRows.sort((left, right) => rowId(left) - rowId(right));
+            groupRows.forEach((row, index) => {
+                const files = [];
+                sentFiles.push(files);
+                for (const input of row.querySelectorAll("[name]")) {
+                    if (input.type === "checkbox" && !input.checked) continue;
+                    const name = input.name.replace(formIndex, prefix + "-" + index + "-");
+                    if (input.type === "file") {
+                        for (const file of input.files) {
+                            if (!uploaded.has(file)) { payload.append(name, file); files.push(file); }
+                        }
+                    } else if (input.type === "checkbox") {
+                        payload.append(name, input.value);
+                    } else {
+                        payload.set(name, input.value);
                     }
-                } else if (input.type === "checkbox") {
-                    payload.append(name, input.value);
-                } else {
-                    payload.set(name, input.value);
                 }
-            }
-        });
-        payload.set("areas-INITIAL_FORMS", rows.filter(row => rowId(row) !== Infinity).length);
-        payload.set("areas-TOTAL_FORMS", rows.length);
+            });
+            payload.set(prefix + "-INITIAL_FORMS", groupRows.filter(row => rowId(row) !== Infinity).length);
+            payload.set(prefix + "-TOTAL_FORMS", groupRows.length);
+            rows.push(...groupRows);
+        }
         payload.set("draft_key", draftKey);
-        return {payload, rows};
+        return {payload, rows, sentFiles};
     }
     const database = new Promise((resolve, reject) => {
         const request = indexedDB.open("bpark-drafts", 1);
@@ -271,11 +283,16 @@ function enableDraftRecovery(form, addArea, total) {
             const values = new FormData();
             entries.forEach(([name, value]) => values.append(name, value));
             draftKey = values.get("draft_key") || draftKey;
-            if (values.get("areas-INITIAL_FORMS") !== form.elements["areas-INITIAL_FORMS"].value) {
+            if (groups.some(({prefix}) => {
+                const name = prefix + "-INITIAL_FORMS";
+                return (values.get(name) || "0") !== form.elements[name].value;
+            })) {
                 status.textContent = "מבנה הדו״ח השתנה מאז שמירת העותק במכשיר.";
                 return;
             }
-            while (Number(total.value) < Number(values.get(total.name))) addArea();
+            for (const {total, addArea} of groups) {
+                while (Number(total.value) < Number(values.get(total.name))) addArea();
+            }
             for (const input of form.elements) {
                 if (!input.name || (input.disabled && input.matches("[data-report-location]"))
                     || input.name === "csrfmiddlewaretoken") continue;
@@ -304,15 +321,17 @@ function enableDraftRecovery(form, addArea, total) {
     }
     form.addEventListener("input", changed);
     form.addEventListener("change", changed);
-    if (form.dataset.reportLocation === "gate") {
-        form.addEventListener("change", event => {
-            if (event.target.matches("select[data-report-location]") && event.target.value) save(false);
+    for (const {section, add} of groups) {
+        if (section.dataset.location === "gate") {
+            section.addEventListener("change", event => {
+                if (event.target.matches("select[data-report-location]") && event.target.value) save(false);
+            });
+        }
+        add.addEventListener("click", () => {
+            changed();
+            save(false);
         });
     }
-    form.querySelector("[data-add-area]").addEventListener("click", () => {
-        changed();
-        save(false);
-    });
     setInterval(() => {
         if (document.visibilityState === "visible" && revision !== savedRevision) save(false);
     }, 5 * 60 * 1000);
@@ -324,10 +343,7 @@ function enableDraftRecovery(form, addArea, total) {
     async function save(manual) {
         if (saving) { queued = true; return; }
         if (!manual && !restore.hidden) return;
-        const {payload, rows} = prepare();
-        const sentFiles = rows.map((row, index) => Array.from(row.querySelectorAll('input[type="file"]')).flatMap(
-            input => payload.getAll(indexedName(input, index)),
-        ));
+        const {payload, rows, sentFiles} = prepare();
         const sentRevision = revision;
         saving = true;
         submit.disabled = true;
@@ -350,7 +366,7 @@ function enableDraftRecovery(form, addArea, total) {
             if (result.reopen) {
                 rows.forEach(row => {
                     const area = row.querySelector("select[data-report-location]");
-                    const id = result.areas[area.value];
+                    const id = result[row.closest("[data-prefix]").dataset.location + "_rows"][area.value];
                     if (id) {
                         row.querySelector('[name$="-id"]').value = id;
                         area.disabled = true;
@@ -366,7 +382,7 @@ function enableDraftRecovery(form, addArea, total) {
                 row.querySelector('[name$="-id"]').value = id || "";
                 row.querySelector("select[data-report-location]").disabled = Boolean(id);
                 if (id) sentFiles[index].forEach(file => uploaded.add(file));
-                if (result.photos) updateGatePhotos(row, result.photos[index]);
+                if (row.querySelector("[data-saved-gate-photos]")) updateGatePhotos(row, result.photos[index]);
             });
             savedRevision = sentRevision;
             const previousKey = key;

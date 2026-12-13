@@ -1,10 +1,11 @@
 <article class="panel" id="{{ scope }}-{{ selected }}" data-report-panel aria-labelledby="{{ scope }}-{{ selected }}-heading">
     <h3 id="{{ scope }}-{{ selected }}-heading" tabindex="-1">{{ selected_name }}</h3>
-    {% if report.is_gate_report and gate.has_image %}
+    {% if scope == "gate" %}<p>הסקירה כוללת את פתח הכניסה ודרך הגישה אליו. לקביעת עמידה בתקני נגישות נדרשת בדיקה מקצועית.</p>{% endif %}
+    {% if scope == "gate" and gate.has_image %}
     <figure class="gate-identification"><img src="{% url 'gate_photo' selected %}" alt="{{ gate.image_alt|default:selected_name }}"></figure>
     {% endif %}
     {% if item %}
-        {% if not has_current %}<p>{% if report.is_gate_report %}השער{% else %}האזור{% endif %} לא תועד בסיור זה. מוצג דיווח מסיור קודם.</p>{% endif %}
+        {% if not has_current %}<p>{% if scope == "gate" %}השער{% else %}האזור{% endif %} לא תועד בסיור זה. מוצג דיווח מסיור קודם.</p>{% endif %}
         {% if dates|length > 1 %}
         <form method="get" action="{{ request.path }}#{{ scope }}-{{ selected }}" data-history>
             <input type="hidden" name="{{ scope }}" value="{{ selected }}">
@@ -18,7 +19,7 @@
         </form>
         {% endif %}
         <p><time datetime="{{ item.report.visited_on|date:'Y-m-d' }}">{{ item.report.visited_on|date:"j בF Y" }}</time></p>
-        {% if report.is_gate_report %}
+        {% if scope == "gate" %}
             <h4>ממצאי הסקירה</h4>
             <div class="grid gate-findings">
                 {% for component in item.components %}
@@ -50,7 +51,7 @@
             </div>
             <h4>נגישות</h4><p>מעבר פנוי: {{ item.get_clear_path_display }}</p><p>גישה רציפה: {{ item.get_continuous_access_display }}</p>
         {% endif %}
-    {% elif report.is_gate_report %}
+    {% elif scope == "gate" %}
         <p>עדיין אין דיווח על השער.</p>
     {% else %}
         <p>עדיין אין דיווח על האזור.</p>

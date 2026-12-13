@@ -1,7 +1,7 @@
 {% extends 'park/base.html' %}
-{% block content %}<h1>דיווח על {% if report.is_gate_report %}שער{% else %}אזור{% endif %}</h1><a href="{% url 'edit' report.pk %}">חזרה לדו״ח</a>
+{% block content %}<h1>דיווח על {% if is_gate %}שער{% else %}אזור{% endif %}</h1><a href="{% url 'edit' report.pk %}">חזרה לדו״ח</a>
 <form method="post" enctype="multipart/form-data" class="editor">{% csrf_token %}{{ form.non_field_errors }}
-{% if report.is_gate_report %}
+{% if is_gate %}
 <p>{{ form.gate.as_field_group }}</p>
 {% include 'park/gate_components.html' with gate_form=form %}
 {% include 'park/gate_field_photos.html' with gate_form=form %}

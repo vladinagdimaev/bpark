@@ -7,8 +7,7 @@
     {% if editable %}
     <form method="post" enctype="multipart/form-data" data-survey data-ping-url="{% url 'draft_ping' %}"
           data-draft-key="{{ request.user.pk }}:{{ report.pk|default:'new' }}{% if report.is_gate_report and not report.pk %}:gates{% endif %}"
-          data-report-location="{% if report.is_gate_report %}gate{% else %}area{% endif %}"
-          data-new-location-label="{% if report.is_gate_report %}שער חדש{% else %}אזור חדש{% endif %}">
+          data-state="{{ report.state }}">
         {% csrf_token %}
         {{ form.non_field_errors }}
         <section class="survey-card">
@@ -16,26 +15,28 @@
             <div class="survey-meta"><div>{{ form.visited_on.as_field_group }}</div>
             <fieldset><legend>סוקרים</legend>{{ form.reviewers.errors }}{{ form.reviewers }}</fieldset></div>
         </section>
-        <section>
-            {% if report.is_gate_report %}
+        {% for section in sections %}
+        <section data-prefix="{{ section.forms.prefix }}" data-location="{% if section.is_gate %}gate{% else %}area{% endif %}"
+                 data-new-location-label="{% if section.is_gate %}שער חדש{% else %}אזור חדש{% endif %}">
+            {% if section.is_gate %}
             <h2>דיווח לפי שער</h2>
             <p>הוסיפו את השערים שבדקתם. סקרו את פתח הכניסה ואת דרך הגישה אליו מהמרחב הציבורי. השאירו ריקים שדות שלא נבדקו.</p>
             {% else %}
             <h2>דיווח לפי אזור</h2>
             <p>הוסיפו רק את האזורים שבדקתם בסיור.</p>
             {% endif %}
-            {{ area_forms.management_form }}{{ area_forms.non_form_errors }}
+            {{ section.forms.management_form }}{{ section.forms.non_form_errors }}
             <div data-area-list>
-                {% for area_form in area_forms %}
-                    {% include row_template %}
+                {% for area_form in section.forms %}
+                    {% include section.template %}
                 {% endfor %}
             </div>
-            <template data-empty-area>{% include row_template with area_form=area_forms.empty_form %}</template>
-            {% for location, item in previous %}
+            <template data-empty-area>{% include section.template with area_form=section.forms.empty_form %}</template>
+            {% for location, item in section.previous %}
             <template data-previous="{{ location }}">
                 <details>
                     <summary>צפייה בדיווח הקודם · {{ item.report.visited_on|date:"j בF Y" }}</summary>
-                    {% if report.is_gate_report %}
+                    {% if section.is_gate %}
                     <a href="{% url 'report' item.report_id %}?gate={{ location }}#gate-{{ location }}" target="_blank" rel="noopener">פתיחת הדיווח הקודם בחלון חדש</a>
                     {% else %}
                     <p>סטטוס: {{ item.get_status_display }}</p>
@@ -46,34 +47,36 @@
                 </details>
             </template>
             {% endfor %}
-            <button hidden type="button" data-add-area>{% if report.is_gate_report %}הוספת שער{% else %}הוספת אזור{% endif %}</button>
+            <button hidden type="button" data-add-area>{% if section.is_gate %}הוספת שער{% else %}הוספת אזור{% endif %}</button>
             <noscript>
-                {% if report.pk and report.is_gate_report %}<a href="{% url 'new_gate' report.pk %}">הוספת שער</a>
+                {% if report.pk and section.is_gate %}<a href="{% url 'new_gate' report.pk %}">הוספת שער</a>
                 {% elif report.pk %}<a href="{% url 'new_area' report.pk %}">הוספת אזור</a>
-                {% else %}<p>שמרו טיוטה כדי להוסיף {% if report.is_gate_report %}שער{% else %}אזור{% endif %}.</p>{% endif %}
+                {% else %}<p>שמרו טיוטה כדי להוסיף {% if section.is_gate %}שער{% else %}אזור{% endif %}.</p>{% endif %}
             </noscript>
         </section>
+        {% endfor %}
         <section class="survey-card">
             <h2>לסיכום</h2>
             {{ form.summary.as_field_group }}
             <p>{{ form.next_visit.as_field_group }}</p>
         </section>
-        <button type="submit">שמירת טיוטה</button>
+        <button type="submit">{% if report.state == 'draft' %}שמירת טיוטה{% else %}שמירת שינויים{% endif %}</button>
         <button type="button" data-restore-draft hidden>שחזור טיוטה מהמכשיר</button>
         <p role="status" data-save-status></p>
     </form>
-    {% elif report.is_gate_report %}
+    {% else %}
     {% include 'park/report_contents.html' %}
     {% endif %}
     {% if report.pk %}
     <section class="actions" aria-label="פעולות דו״ח">
-        {% if not report.is_gate_report %}<a class="button" href="{% url 'preview' report.pk %}">תצוגת קריאה</a>{% endif %}
-        {% if editable %}<form method="post" action="{% url 'transition' report.pk 'submit' %}">{% csrf_token %}<button>שליחה לאישור</button></form>{% endif %}
-        {% if request.user.is_superuser %}<a href="{% url 'delete_report' report.pk %}">מחיקת דו״ח</a>{% endif %}
+        {% if editable %}<a class="button" href="{% url 'preview' report.pk %}">תצוגת קריאה</a>{% endif %}
+        {% if editable and report.state == "draft" %}<form method="post" action="{% url 'transition' report.pk 'submit' %}">{% csrf_token %}<button>שליחה לאישור</button></form>{% endif %}
+        {% if can_delete %}<a href="{% url 'delete_report' report.pk %}">מחיקת דו״ח</a>{% endif %}
         {% if can_publish %}
         <form method="post" action="{% url 'transition' report.pk 'publish' %}">{% csrf_token %}<button>פרסום דו״ח</button></form>
         {% endif %}
         {% if can_review %}
+        <form method="post" action="{% url 'transition' report.pk 'approve' %}">{% csrf_token %}<button>אישור ללא פרסום</button></form>
         <form method="post" action="{% url 'transition' report.pk 'return' %}">{% csrf_token %}<button>החזרה לטיוטה</button></form>
         {% endif %}
     </section>
